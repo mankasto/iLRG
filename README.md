@@ -27,6 +27,14 @@
   <img src="https://img.shields.io/badge/PyTorch-ee4c2c.svg" alt="PyTorch">
 </p>
 
+<a name="news"></a>
+## 📰 News
+
+- **2026-12-26**: Added [Appendix I](docs/appendix-i.pdf), a supplement to the paper with error bounds for the
+  three approximations, conditions for exact count recovery, and a joint rounding rule whose counts always sum
+  to the batch size. The code now uses this rule for the labels passed to gradient inversion; the scoring of
+  LeAcc and LnAcc is unchanged.
+
 <a name="overview"></a>
 ## 💡 Overview
 
@@ -188,6 +196,7 @@ iLRG/
 │       ├── defense.py         # gradient defenses
 │       └── train.py           # training the models used with --trained_model (with loss.py, scheduler.py)
 ├── docs/experiments.md        # commands for every experiment
+├── docs/appendix-i.pdf        # Appendix I: error bounds and joint rounding
 ├── assets/                    # README figures and curated reconstructions
 └── results/logs/              # logs of the original runs
 ```
