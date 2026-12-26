@@ -67,22 +67,29 @@ def _solve_label_counts(probs, grad_b, classes, n_images):
 
 
 def _round_counts(res_float, n_images):
-    """Round the least-squares counts (negative ones and ones above n_images become 0).
+    """Round the least-squares counts.
 
-    Returns the rounded counts and a copy adjusted by one per class, chosen by rounding error,
-    towards a total of n_images.
+    Returns two versions: every class rounded on its own (negative counts and ones above n_images
+    become 0), which LeAcc and LnAcc score, and the closest non-negative integer counts that sum
+    to n_images, which label the image reconstruction.
     """
     res = np.where(res_float > 0, res_float, 0)
     res = np.round(res).astype(int)
     res = np.where(res <= n_images, res, 0)
-    err = res - res_float
-    num_mod = np.sum(res) - n_images
-    if num_mod > 0:
-        mod_res = res.copy()
-        mod_res[np.argsort(-err)[:num_mod]] -= 1
-    elif num_mod < 0:
-        mod_res = res.copy()
-        mod_res[np.argsort(err)[:num_mod]] += 1
-    else:
-        mod_res = res
-    return res, mod_res
+    return res, _project_counts(res_float, n_images)
+
+
+def _project_counts(res_float, n_images):
+    """Closest non-negative integer vector with sum n_images, in Euclidean distance.
+
+    Projects onto the non-negative real vectors of that sum, rounds down, then gives the missing
+    units to the largest remainders (equal remainders: lower class index first).
+    """
+    descending = np.sort(res_float)[::-1]
+    shifts = (np.cumsum(descending) - n_images) / np.arange(1, len(descending) + 1)
+    shift = shifts[np.nonzero(descending > shifts)[0][-1]]
+    projected = np.maximum(res_float - shift, 0)
+    counts = np.floor(projected).astype(int)
+    missing = n_images - counts.sum()
+    counts[np.argsort(counts - projected, kind='stable')[:missing]] += 1
+    return counts
