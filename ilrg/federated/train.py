@@ -17,6 +17,29 @@ WARMUP_MULTIPLIER = 10
 WARMUP_STEPS = 10
 
 
+def checkpoint_prefix(args):
+    """Start of the checkpoint file names: model, its non-default variant options and dataset.
+
+    Only options the model uses are named, e.g. lenet5-silu_CIFAR100 or dnn-hidden2_MNIST_GRAY.
+    """
+    parts = [args.model]
+    if args.model == 'dnn':
+        if args.n_hidden != 1:
+            parts.append(f'hidden{args.n_hidden}')
+        if args.n_dim != 300:
+            parts.append(f'dim{args.n_dim}')
+    elif args.model == 'lenet5':
+        if args.batchnorm:
+            parts.append('bn')
+        if args.silu:
+            parts.append('silu')
+        elif args.leaky_relu:
+            parts.append('leaky')
+    elif 'vgg' in args.model and args.dropout:
+        parts.append('dropout')
+    return '-'.join(parts) + f'_{args.dataset}'
+
+
 def training_config(args):
     """Training settings from the parsed command-line options."""
     return Config({'iter_train': args.iter_train,
@@ -31,8 +54,7 @@ def training_config(args):
                    'epoch_interval': args.epoch_interval,
                    'iter_interval': args.iter_interval,
                    'dryrun': args.dryrun,
-                   'model': args.model,
-                   'dataset': args.dataset,
+                   'checkpoint_prefix': checkpoint_prefix(args),
                    'mid_save': args.mid_save,
                    'save_dir': args.model_path})
 
@@ -160,7 +182,7 @@ def train(model, loss_fn, trainloader, validloader, defs, setup=None):
             # Print information about loss and accuracy
             print_status(loss_fn, optimizer, defs, stats, epoch)
             if defs.mid_save and 0 < epoch < defs.epochs - 1:
-                file = f'{defs.model}_{defs.dataset}_Epoch{epoch + 1}.pth'
+                file = f'{defs.checkpoint_prefix}_Epoch{epoch + 1}.pth'
                 torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
 
         if defs.dryrun:
@@ -172,7 +194,7 @@ def train(model, loss_fn, trainloader, validloader, defs, setup=None):
     validate(model, loss_fn, validloader, defs, setup, stats)
     # Print information about loss and accuracy
     print_status(loss_fn, optimizer, defs, stats, epoch)
-    file = f'{defs.model}_{defs.dataset}_Epoch{defs.epochs}.pth'
+    file = f'{defs.checkpoint_prefix}_Epoch{defs.epochs}.pth'
     torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
 
     return stats
@@ -197,7 +219,7 @@ def iter_train(model, loss_fn, trainloader, validloader, defs, setup=None):
                 # Print information about loss and accuracy
                 print_status(loss_fn, optimizer, defs, stats, iteration=iter_cnt)
                 if defs.mid_save and 0 < iter_cnt < defs.iterations - 1:
-                    file = f'{defs.model}_{defs.dataset}_Iter{iter_cnt + 1}.pth'
+                    file = f'{defs.checkpoint_prefix}_Iter{iter_cnt + 1}.pth'
                     torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
             iter_cnt += 1
             if iter_cnt >= defs.iterations:
@@ -209,7 +231,7 @@ def iter_train(model, loss_fn, trainloader, validloader, defs, setup=None):
         if not (np.isfinite(stats['train_losses'][-1])):
             print('Loss is NaN/Inf ... terminating early ...')
             break
-    file = f'{defs.model}_{defs.dataset}_Iter{defs.iterations}.pth'
+    file = f'{defs.checkpoint_prefix}_Iter{defs.iterations}.pth'
     torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
 
     return stats
@@ -237,9 +259,12 @@ if __name__ == '__main__':
     model = get_model(model_name=args.model,
                       net_params=(num_classes, channel, hidden),
                       device=device,
+                      n_hidden=args.n_hidden,
+                      n_dim=args.n_dim,
                       batchnorm=args.batchnorm,
                       dropout=args.dropout,
-                      silu=args.silu)
+                      silu=args.silu,
+                      leaky_relu=args.leaky_relu)
     stats = train_model(model, defs, train_data, valid_data, setup)
     stats = defaultdict(list)
     print(stats)

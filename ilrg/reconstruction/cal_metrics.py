@@ -28,9 +28,11 @@ if __name__ == '__main__':
     x_dir = os.path.join(reconstruction_dir, f'{dataset}_gt')
     y_dir = os.path.join(reconstruction_dir, f'{dataset}_ig')
     z_dir = os.path.join(reconstruction_dir, f'{dataset}_ours')
-    x = [os.path.join(x_dir, filename) for filename in os.listdir(x_dir)]
-    y = [os.path.join(y_dir, filename) for filename in os.listdir(y_dir)]
-    z = [os.path.join(z_dir, filename) for filename in os.listdir(z_dir)]
+    # An image has the same file name in the three folders
+    filenames = sorted(filename for filename in os.listdir(x_dir) if filename.endswith('.png'))
+    x = [os.path.join(x_dir, filename) for filename in filenames]
+    y = [os.path.join(y_dir, filename) for filename in filenames]
+    z = [os.path.join(z_dir, filename) for filename in filenames]
     x = get_images(x, 28 if dataset == 'mnist' else 32)
     y = get_images(y, 28 if dataset == 'mnist' else 32)
     z = get_images(z, 28 if dataset == 'mnist' else 32)

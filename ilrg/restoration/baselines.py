@@ -9,7 +9,6 @@ def solve_lp(A, b, c):
     """SVD baseline: whether the LP min c'x subject to A x <= b separates column 0 from the others."""
     from cvxopt import matrix, solvers
     solvers.options['show_progress'] = False
-    np.random.seed(None)
     A, b, c = matrix(A), matrix(b), matrix(c)
     x = solvers.lp(c, A, b)['x']
     if x is None:

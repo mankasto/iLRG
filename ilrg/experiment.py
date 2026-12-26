@@ -21,7 +21,7 @@ from .federated.data import get_data, get_dataset
 from .federated.defense import params
 from .federated.gradients import degrade_grads, get_grads
 from .federated.models import get_model
-from .federated.train import train_model, training_config
+from .federated.train import checkpoint_prefix, train_model, training_config
 from .options import options
 from .reconstruction.reconstructor import GradientReconstructor
 from .restoration.analysis import ErrorAnalysis, collect_cls_variables
@@ -71,10 +71,7 @@ def start_run(args):
 
 def load_or_train_model(args, model, train_data, valid_data, device, log_file):
     """Load the checkpoint the settings name, or train the model (which saves one)."""
-    if args.iter_train:
-        file = f'{args.model}_{args.dataset}_Iter{args.iters}.pth'
-    else:
-        file = f'{args.model}_{args.dataset}_Epoch{args.epochs}.pth'
+    file = checkpoint_prefix(args) + (f'_Iter{args.iters}.pth' if args.iter_train else f'_Epoch{args.epochs}.pth')
     try:
         model.load_state_dict(torch.load(os.path.join(args.model_path, file), map_location=device))
         print_util(f'Model loaded from file {file}.', log_file=log_file)
@@ -147,17 +144,17 @@ def forward_in_chunks(run, gt_data, gt_label):
     assert args.num_images % args.max_size == 0, 'Number of images should be an integral multiple of max size'
     split_data = torch.split(gt_data, args.max_size, 0)
     split_label = torch.split(gt_label, args.max_size, 0)
-    grads, embeddings, outs = [], [], []
+    chunk_grads, embeddings = [], []
     for i in range(args.num_images // args.max_size):
         split_outs, split_embeddings = run.model(split_data[i])
-        grads.append(get_grads(outs=split_outs, labels=split_label[i], model=run.model, loss_fn=run.criterion,
-                               rec=args.rec_img))
-        outs.append(split_outs)
-        embeddings.append(split_embeddings)
+        chunk_grads.append(get_grads(outs=split_outs, labels=split_label[i], model=run.model, loss_fn=run.criterion,
+                                     rec=args.rec_img))
+        embeddings.append(split_embeddings.detach())
         print('Finish splitting {}!'.format(i))
-    grads = np.mean(np.stack(np.array(grads)), axis=0)
-    embeddings = np.stack(np.array(embeddings))
-    outs = np.stack(np.array(outs))
+    grads = [torch.stack(grad).mean(dim=0) for grad in zip(*chunk_grads)]
+    embeddings = torch.cat(embeddings)
+    # get_grads freed the graphs of the chunks; --analysis needs one from the fc layer to the outputs
+    outs = run.model.fc(embeddings)
     return outs, embeddings, grads
 
 
