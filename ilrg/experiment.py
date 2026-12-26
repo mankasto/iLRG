@@ -92,12 +92,12 @@ def reconstruction_config(args):
     """Settings of the gradient-inversion attack chosen by --optim ('ig' or 'dlg')."""
     if args.optim == 'ig':
         return dict(signed=args.signed,
-                    boxed=True,
+                    boxed=args.boxed,
                     cost_fn=args.cost_fn,
                     indices=args.indices,
                     weights=args.weights,
                     lr=args.rec_lr if args.rec_lr is not None else IG_DEFAULT_LR,
-                    optim='adam',
+                    optim=args.rec_optimizer,
                     restarts=args.restarts,
                     max_iterations=args.max_iterations,
                     total_variation=args.tv,
@@ -126,16 +126,8 @@ def reconstruction_config(args):
 
 
 def defense_parameter(args):
-    """Value of the chosen defense's setting, looked up by the name defense.params gives.
-
-    Kept as is: defense.params names 'prune_rate' for 'perturb' while the setting here is
-    'prune_ratio', so the perturb defense stops with a NameError.
-    """
-    settings = {'noise_std': args.noise_std,
-                'clip_bound': args.clip_bound,
-                'sparse_ratio': args.sparse_ratio,
-                'prune_ratio': args.prune_ratio}
-    return eval(params[args.defense_method], settings)
+    """Value of the chosen defense's setting, an option named in defense.params."""
+    return getattr(args, params[args.defense_method])
 
 
 def forward_in_chunks(run, gt_data, gt_label):
@@ -346,13 +338,13 @@ def log_summary(run, meters, custom_counts, analysis):
 
 def run_experiments(args):
     """Run --num_tries trials with one model and log their mean results."""
-    log_file = start_run(args)
     img_shape, num_classes, channel, hidden, (train_data, valid_data) = get_dataset(dataset=args.dataset,
                                                                                    data_path=args.data_path,
                                                                                    model=args.model,
                                                                                    aug=False)
     target_data = train_data if args.split == 'train' else valid_data
     args.num_classes = num_classes
+    log_file = start_run(args)
     device = get_device(use_cuda=not args.cpu)
 
     model = get_model(model_name=args.model,

@@ -82,9 +82,9 @@ number accuracy; CosSim: cosine similarity of the recovered post-softmax probabi
 
 Batch reconstruction on MNIST (FCN-3, batch size 50) and CIFAR-100 (ResNet-18, batch size 16), with and
 without the labels iLRG restores (Figure 4 of the paper). The curated images are in
-[`assets/reconstructions/`](assets/reconstructions); `python -m ilrg.reconstruction.cal_metrics` computes PSNR and LPIPS
-from these saved PNGs after resizing them to the dataset's image size (28 px for MNIST, 32 px for
-CIFAR-100).
+[`assets/reconstructions/`](assets/reconstructions); `python -m ilrg.reconstruction.cal_metrics`
+(`--dataset cifar` for CIFAR-100) computes PSNR and LPIPS from these saved PNGs after resizing them
+to the dataset's image size (28 px for MNIST, 32 px for CIFAR-100).
 
 <a name="installation"></a>
 ## 🛠️ Installation
@@ -142,7 +142,7 @@ tries; RLG appears as `SVD` in the logs. Add `--cpu` to run without a GPU.
 | `--distribution` | How the batch labels are drawn, such as `random`, `balanced` or `custom_imbalanced` |
 | `--compare` | Also run iDLG, GI and RLG |
 | `--simplified` | iLRG when the classes present in the batch are known |
-| `--trained_model` | Use a trained model (`--epochs`, or `--iter_train --iters`); a missing checkpoint is trained first, so create `models/` beforehand |
+| `--trained_model` | Use a trained model (`--epochs`, or `--iter_train --iters`); a missing checkpoint is trained first and saved in `models/` |
 | `--silu`, `--leaky_relu`, `--batchnorm`, `--dropout` | Model variants |
 | `--defense --defense_method` | Apply a gradient defense (`dp`, `clip` or `sparse`) before the attack |
 | `--rec_img --fix_labels --save_image` | Gradient inversion with the restored labels; images go to `results/reconstructions/<exp_name>/` |

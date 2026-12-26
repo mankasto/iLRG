@@ -74,7 +74,8 @@ def get_log_id(res_dir='results/runs/Experiment'):
     if not os.path.exists(res_dir):
         log_id = 1
     else:
-        history_ids = [int(''.join(re.findall(r"\d+", log_path))) for log_path in os.listdir(res_dir)]
+        matches = [re.fullmatch(r'exp(\d+)\.log', name) for name in os.listdir(res_dir)]
+        history_ids = [int(match.group(1)) for match in matches if match]
         log_id = max(history_ids) + 1 if len(history_ids) > 0 else 1
     return log_id
 

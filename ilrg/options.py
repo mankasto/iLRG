@@ -33,9 +33,11 @@ def options():
                                                                            'random, extreme, balanced, unique')
     parser.add_argument('--start_id', default=0, type=int,
                         help='The beginning image id for collecting data with extreme and balanced distribution')
-    parser.add_argument('--num_classes', default=100, type=int)
+    parser.add_argument('--num_classes', default=None, type=int,
+                        help='Ignored: the dataset sets the number of classes')
     parser.add_argument('--num_uniform_cls', default=32, type=int,
-                        help='Num of classes for collecting data with balanced distribution')
+                        help='Num of classes for collecting data with balanced distribution, '
+                             'at most the classes of the dataset and the batch size')
     parser.add_argument('--num_target_cls', default=5, type=int,
                         help='Num of classes for collecting data with random2 distribution')
     parser.add_argument('--max_size', default=32, type=int,
@@ -54,10 +56,10 @@ def options():
     parser.add_argument('--batch_size', default=128, type=int,
                         help='Batchsize for training, so is validation')
     parser.add_argument('--lr', default=0.1, type=float, help='Recommend 0.001 for adam series and 0.1 for sgd')
-    parser.add_argument('--optimizer', default='SGD', type=str, help='AdamW, SGD, linear')
-    parser.add_argument('--scheduler', default='linear', type=str, help='linear')
-    parser.add_argument('--weight_decay', default=5e-4, help='Usually 5e-4')
-    parser.add_argument('--warmup', action='store_true', help='Use warmup scheduler')
+    parser.add_argument('--optimizer', default='SGD', choices=['SGD', 'AdamW'])
+    parser.add_argument('--scheduler', default='linear', choices=['linear'])
+    parser.add_argument('--weight_decay', default=5e-4, type=float, help='Usually 5e-4')
+    parser.add_argument('--warmup', action='store_true', help='Raise the learning rate from lr/10 to lr first')
     parser.add_argument('--epoch_interval', default=10, type=int,
                         help='How many epochs to validate or save models')
     parser.add_argument('--iter_interval', default=100, type=int,
@@ -95,9 +97,11 @@ def options():
     parser.add_argument('--indices', default='def', type=str, help='Choice of indices from the parameter list')
     parser.add_argument('--weights', default='equal', type=str, help='Weigh the parameter list differently')
     parser.add_argument('--rec_lr', default=None, type=float, help='Learning rate for reconstruction')
-    parser.add_argument('--rec_optimizer', default='adam', type=str, help='Optimizer for reconstruction')
+    parser.add_argument('--rec_optimizer', default='adam', choices=['adam', 'sgd', 'LBFGS'],
+                        help='Optimizer for reconstruction with --optim ig')
     parser.add_argument('--signed', action='store_true', help='Use signed gradients, recommend true')
-    parser.add_argument('--boxed', action='store_true', help='Use box constraints, recommend true')
+    parser.add_argument('--boxed', action=argparse.BooleanOptionalAction, default=True,
+                        help='Keep the images in the valid pixel range with --optim ig')
     parser.add_argument('--scoring_choice', default='loss', type=str,
                         help='How to find the best image between all restarts')
     parser.add_argument('--init', default='randn', type=str, help='Choice of image initialization')

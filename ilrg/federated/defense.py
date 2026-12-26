@@ -9,7 +9,7 @@ Including:
 import numpy as np
 import torch
 
-params = {'dp': 'noise_std', 'clip': 'clip_bound', 'sparse': 'sparse_ratio', 'perturb': 'prune_rate'}
+params = {'dp': 'noise_std', 'clip': 'clip_bound', 'sparse': 'sparse_ratio', 'perturb': 'prune_ratio'}
 
 
 def additive_noise(input_gradient, std=0.1):

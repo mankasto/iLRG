@@ -59,17 +59,30 @@ def training_config(args):
                    'save_dir': args.model_path})
 
 
+def save_checkpoint(model, defs, step_name):
+    """Save the weights as <checkpoint_prefix>_<step_name>.pth, e.g. step_name 'Epoch10'."""
+    os.makedirs(defs.save_dir, exist_ok=True)
+    torch.save(model.state_dict(), os.path.join(defs.save_dir, f'{defs.checkpoint_prefix}_{step_name}.pth'))
+
+
+def check_finite(stats):
+    if not np.isfinite(stats['train_losses'][-1]):
+        raise RuntimeError('The training loss is NaN or infinite, so no checkpoint is saved; try a smaller --lr.')
+
+
 def set_optimizer(model, defs):
     """Build model optimizer and scheduler from defs.
 
     The linear scheduler drops the learning rate in intervals.
     # Example: epochs=160 leads to drops at 60, 100, 140.
     """
+    # The warmup scheduler multiplies its starting rate, so that it ends at defs.lr
+    lr = defs.lr / WARMUP_MULTIPLIER if defs.warmup else defs.lr
     if defs.optimizer == 'SGD':
-        optimizer = torch.optim.SGD(model.parameters(), lr=defs.lr, momentum=0.9,
+        optimizer = torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9,
                                     weight_decay=defs.weight_decay, nesterov=True)
     elif defs.optimizer == 'AdamW':
-        optimizer = torch.optim.AdamW(model.parameters(), lr=defs.lr, weight_decay=defs.weight_decay)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=defs.weight_decay)
 
     if defs.scheduler == 'linear':
         total_steps = defs.iterations if defs.iter_train else defs.epochs
@@ -175,6 +188,7 @@ def train(model, loss_fn, trainloader, validloader, defs, setup=None):
     for epoch in range(defs.epochs):
         model.train()
         step(model, loss_fn, trainloader, optimizer, scheduler, defs, setup, stats)
+        check_finite(stats)
 
         if (epoch + 1) % defs.epoch_interval == 0 or epoch == 0:
             model.eval()
@@ -182,20 +196,15 @@ def train(model, loss_fn, trainloader, validloader, defs, setup=None):
             # Print information about loss and accuracy
             print_status(loss_fn, optimizer, defs, stats, epoch)
             if defs.mid_save and 0 < epoch < defs.epochs - 1:
-                file = f'{defs.checkpoint_prefix}_Epoch{epoch + 1}.pth'
-                torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
+                save_checkpoint(model, defs, f'Epoch{epoch + 1}')
 
         if defs.dryrun:
-            break
-        if not (np.isfinite(stats['train_losses'][-1])):
-            print('Loss is NaN/Inf ... terminating early ...')
             break
     # Final validation and saving model
     validate(model, loss_fn, validloader, defs, setup, stats)
     # Print information about loss and accuracy
     print_status(loss_fn, optimizer, defs, stats, epoch)
-    file = f'{defs.checkpoint_prefix}_Epoch{defs.epochs}.pth'
-    torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
+    save_checkpoint(model, defs, f'Epoch{defs.epochs}')
 
     return stats
 
@@ -206,21 +215,20 @@ def iter_train(model, loss_fn, trainloader, validloader, defs, setup=None):
         setup = dict(dtype=torch.float, device=torch.device('cpu'))
     stats = defaultdict(list)
     optimizer, scheduler = set_optimizer(model, defs)
-    epoch_iter = len(trainloader) / defs.batch_size
-    epochs = math.ceil(defs.iterations / epoch_iter)
+    epochs = math.ceil(defs.iterations / len(trainloader))
     iter_cnt = 0
     for epoch in range(epochs):
         model.train()
         for batch, (inputs, targets) in enumerate(trainloader):
             iter_step(model, loss_fn, inputs, targets, optimizer, scheduler, setup, stats)
+            check_finite(stats)
             if (iter_cnt + 1) % defs.iter_interval == 0 or iter_cnt == 0:
                 model.eval()
                 validate(model, loss_fn, validloader, defs, setup, stats)
                 # Print information about loss and accuracy
                 print_status(loss_fn, optimizer, defs, stats, iteration=iter_cnt)
                 if defs.mid_save and 0 < iter_cnt < defs.iterations - 1:
-                    file = f'{defs.checkpoint_prefix}_Iter{iter_cnt + 1}.pth'
-                    torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
+                    save_checkpoint(model, defs, f'Iter{iter_cnt + 1}')
             iter_cnt += 1
             if iter_cnt >= defs.iterations:
                 break
@@ -228,11 +236,7 @@ def iter_train(model, loss_fn, trainloader, validloader, defs, setup=None):
             break
         if defs.dryrun:
             break
-        if not (np.isfinite(stats['train_losses'][-1])):
-            print('Loss is NaN/Inf ... terminating early ...')
-            break
-    file = f'{defs.checkpoint_prefix}_Iter{defs.iterations}.pth'
-    torch.save(model.state_dict(), os.path.join(defs.save_dir, file))
+    save_checkpoint(model, defs, f'Iter{defs.iterations}')
 
     return stats
 
@@ -253,7 +257,8 @@ if __name__ == '__main__':
 
     dataset_params = get_dataset(dataset=args.dataset,
                                  data_path=args.data_path,
-                                 model=args.model)
+                                 model=args.model,
+                                 aug=False)  # as in python -m ilrg --trained_model
     img_shape, num_classes, channel, hidden, dataset = dataset_params
     train_data, valid_data = dataset
     model = get_model(model_name=args.model,
@@ -266,5 +271,4 @@ if __name__ == '__main__':
                       silu=args.silu,
                       leaky_relu=args.leaky_relu)
     stats = train_model(model, defs, train_data, valid_data, setup)
-    stats = defaultdict(list)
-    print(stats)
+    print(dict(stats))

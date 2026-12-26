@@ -51,7 +51,7 @@ SMALL_DATASETS = {
                             CIFAR_HIDDEN_SIZES),
     'CIFAR100': SmallDataset(torchvision.datasets.CIFAR100, 32, 100, 3, cifar100_mean, cifar100_std,
                              CIFAR_HIDDEN_SIZES),
-    'MNIST': SmallDataset(torchvision.datasets.MNIST, 28, 10, 3, mnist_mean, mnist_std,
+    'MNIST': SmallDataset(torchvision.datasets.MNIST, 28, 10, 1, mnist_mean, mnist_std,
                           MNIST_HIDDEN_SIZES),
     'MNIST_GRAY': SmallDataset(torchvision.datasets.MNIST, 28, 10, 1, mnist_mean, mnist_std,
                                MNIST_HIDDEN_SIZES, grayscale=True),
@@ -138,13 +138,18 @@ def _build_imagenet(data_path, augmentations=True, normalize=True):
     return trainset, validset
 
 
+def split_evenly(total, part):
+    """`part` integers that sum to total and differ by at most one, larger ones first."""
+    base, extra = divmod(total, part)
+    return [base + 1] * extra + [base] * (part - extra)
+
+
 def split_integer(prototype, part):
+    """`part` random positive integers that sum to prototype."""
     if not (isinstance(prototype, int) and isinstance(part, int)):
         raise ValueError('Input params should be integer.')
-    if part <= 1:
-        raise ValueError('Split part should be more than 1.')
-    if prototype <= part:
-        raise ValueError('Split part should be more than split prototype.')
+    if not 1 <= part <= prototype:
+        raise ValueError(f'Cannot split {prototype} into {part} positive integers.')
     board_set = set()
     while len(board_set) < part - 1:
         board_set.add(random.randrange(1, prototype))
@@ -174,9 +179,8 @@ def get_data(dataset,
         samples = [dataset[index] for index in indices]
         next_id = indices[0]
     else:
-        quotas, batch_size = _class_quotas(data_distribution, num_images, num_classes, num_uniform_cls,
-                                           num_target_cls)
-        samples, next_id = _scan_for_classes(dataset, start_id, quotas, batch_size,
+        quotas = _class_quotas(data_distribution, num_images, num_classes, num_uniform_cls, num_target_cls)
+        samples, next_id = _scan_for_classes(dataset, start_id, quotas, num_images,
                                              repeat_first=data_distribution == 'sim')
     images = torch.stack([image.float().to(device) for image, _ in samples])
     labels = torch.cat([torch.as_tensor((label,), device=device) for _, label in samples])
@@ -184,31 +188,34 @@ def get_data(dataset,
 
 
 def _class_quotas(distribution, num_images, num_classes, num_uniform_cls, num_target_cls):
-    """Images to take per class for a scanned distribution, and the batch size the scan stops at.
+    """Images to take per class for a scanned distribution; the counts sum to num_images.
 
-    extreme: all images from one random class. balanced: the same number from num_uniform_cls
-    random classes. random2 and sim: random counts summing to num_images over num_target_cls
-    random classes. custom_*: the classes in CUSTOM_DISTRIBUTION_CLASSES. unique: one image from
-    each of num_images random classes. Unknown names give no quotas, so an empty batch.
+    extreme: all images from one random class. balanced: counts that differ by at most one over
+    num_uniform_cls random classes (fewer if the dataset or the batch is smaller). random2 and
+    sim: random counts over num_target_cls random classes. custom_*: the classes in
+    CUSTOM_DISTRIBUTION_CLASSES. unique: one image from each of num_images random classes.
     """
     if distribution == 'extreme':
-        return {random.randint(0, num_classes - 1): num_images}, num_images
+        return {random.randint(0, num_classes - 1): num_images}
     if distribution == 'balanced':
+        num_uniform_cls = min(num_uniform_cls, num_classes, num_images)
         classes = random.sample(range(num_classes), num_uniform_cls)
-        per_class = num_images // num_uniform_cls
-        return {label: per_class for label in classes}, per_class * num_uniform_cls
+        return dict(zip(classes, split_evenly(num_images, num_uniform_cls)))
     if distribution in ('random2', 'sim'):
         classes = random.sample(range(num_classes), num_target_cls)
-        return dict(zip(classes, split_integer(num_images, num_target_cls))), num_images
+        return dict(zip(classes, split_integer(num_images, num_target_cls)))
+    if distribution.startswith('custom') and max(CUSTOM_DISTRIBUTION_CLASSES) >= num_classes:
+        raise ValueError(f'{distribution} needs classes {CUSTOM_DISTRIBUTION_CLASSES}; '
+                         f'the dataset has only {num_classes}.')
     if distribution == 'custom_imbalanced':
         first, middle, last = CUSTOM_DISTRIBUTION_CLASSES
-        return {first: 1, middle: num_images - 2, last: 1}, num_images
+        return {first: 1, middle: num_images - 2, last: 1}
     if distribution == 'custom_balanced':
-        per_class = num_images // len(CUSTOM_DISTRIBUTION_CLASSES)
-        return {label: per_class for label in CUSTOM_DISTRIBUTION_CLASSES}, num_images
+        counts = split_evenly(num_images, len(CUSTOM_DISTRIBUTION_CLASSES))
+        return dict(zip(CUSTOM_DISTRIBUTION_CLASSES, counts))
     if distribution == 'unique':
-        return {label: 1 for label in random.sample(range(num_classes), num_images)}, num_images
-    return {}, 0
+        return {label: 1 for label in random.sample(range(num_classes), num_images)}
+    raise ValueError(f'Unknown data distribution: {distribution}')
 
 
 def _scan_for_classes(dataset, start_id, quotas, batch_size, repeat_first=False):

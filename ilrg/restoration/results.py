@@ -24,6 +24,12 @@ def get_label_stats(gt_label, num_classes):
     return labels, existences, num_instances, num_instances_nonzero
 
 
+def _counts_per_class(counts, labels, num_classes):
+    per_class = np.zeros(num_classes, dtype=int)
+    per_class[labels] = counts
+    return per_class
+
+
 def get_irlg_res(cls_rec_probs, b_grad, gt_label, num_classes, num_images, log_file, simplified=False):
     """Restore the batch labels with iLRG (or, simplified, with the true classes known) and log them.
 
@@ -56,6 +62,10 @@ def get_irlg_res(cls_rec_probs, b_grad, gt_label, num_classes, num_images, log_f
     print_util(prefix + ','.join(str(l) for l in list(rec_instances_nonzero)) +
                ' | LnAcc: %.3f | IRec: %.3f' % (lnacc, irec),
                log_file=log_file)
+    if simplified:
+        # The counts of the known classes, as counts per class
+        rec_instances = _counts_per_class(rec_instances, labels, num_classes)
+        mod_rec_instances = _counts_per_class(mod_rec_instances, labels, num_classes)
     res = [rec_labels, rec_instances_nonzero, rec_instances, existences, mod_rec_instances]
     metrics = [leacc, lnacc, irec]
     return res, metrics

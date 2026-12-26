@@ -102,6 +102,8 @@ class GradientReconstructor:
             return torch.zeros((self.config['restarts'], self.num_images, *img_shape), **self.setup)
         elif self.config['init'] == 'auxiliary':
             assert aux_data is not None, 'Please provide an auxiliary dataset'
+            if labels is None:
+                raise ValueError('--init auxiliary picks images by label, so it needs --fix_labels.')
             target_id = 0
             images = []
             for _ in range(self.config['restarts']):
@@ -110,7 +112,7 @@ class GradientReconstructor:
                                                    device=self.setup['device'])
                 images.append(image)
             print('finish init')
-            return images
+            return torch.stack(images)
         else:
             raise ValueError()
 
@@ -261,7 +263,8 @@ def _gradient_indices(indices, input_gradient):
         return torch.arange(0, FIRST_COUNTS[indices])
     if indices in LAST_COUNTS:
         return torch.arange(len(input_gradient))[-LAST_COUNTS[indices]:]
-    raise ValueError()
+    choices = ['def', 'batch', *TOP_NORM_COUNTS, *FIRST_COUNTS, *LAST_COUNTS]
+    raise ValueError(f"Unknown --indices '{indices}', expected one of {', '.join(choices)}.")
 
 
 def reconstruction_costs(gradients, input_gradient, cost_fn='l2', indices='def', weights='equal'):
